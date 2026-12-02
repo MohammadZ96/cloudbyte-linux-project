@@ -1,0 +1,72 @@
+CloudByte differences log: local VM vs EC2 deployment
+Author: Mohammad Zamaira
+Drafted: 2026-12-02
+
+1. DEFAULT USER
+
+Observation: The default login user on EC2 is ec2-user, with home directory
+/home/ec2-user. On the local VM the equivalent was vagrant (/home/vagrant) on
+Vagrant.
+
+Implication: Every absolute path in the cron entries now begins /home/ec2-user/...
+instead of /vagrant/... or /host/.... Any script or scheduled job that hard-coded
+the old mount path has to be re-pathed for the host it runs on. The onboarded users
+(alice, bob, and the rest) are unaffected, because onboard-user.sh creates them
+independently of whoever the default login user happens to be.
+
+2. HOME DIRECTORY
+
+Observation: The home directory on EC2 is /home/ec2-user, while on the
+local Vagrant VM it was /home/vagrant.
+
+Implication: Scripts and cron jobs that use absolute paths under the home
+directory must be updated to use /home/ec2-user on EC2. Files and scripts
+outside these home directories, such as /shared/company-docs, remain
+untouched.
+
+3. NO SHARED MOUNT
+
+Observation: The local Vagrant VM had a shared /vagrant mount that
+provided direct access to files on the host machine. EC2 has no
+equivalent shared mount.
+
+Implication: Files must be transferred from the host machine to EC2
+using scp instead of relying on a shared folder. We stage documents
+in /tmp/ before moving them into their final locations with sudo.
+
+4. TIME ZONE
+
+Observation: EC2 uses UTC as its system time zone, while the local
+environment uses local time.
+
+Implication: Cron schedules run according to the server's UTC clock.
+For example, a job scheduled at 02:00 UTC runs at 03:00 in Germany
+during winter and 04:00 during summer. Backup schedules must account
+for this difference when planning maintenance windows.
+
+5. CRONIE DEFAULT STATE
+
+Observation: The cronie package was not installed by default on the
+fresh EC2 instance, as shown by dnf list installed cronie.
+
+Implication: We could not assume that the cron service was available
+on a fresh cloud server. The required package had to be installed
+and the service configured before scheduled backup jobs could run.
+
+6. DEFAULT ACCOUNT GROUPS
+
+Observation: The EC2 default account ec2-user belongs to the adm,
+wheel, and systemd-journal groups in addition to its primary group.
+
+Implication: Administrative access and log-reading permissions
+depend on the account's group memberships. These permissions should
+be checked when setting up a new cloud server rather than assumed.
+
+7. MACHINE ARCHITECTURE
+
+Observation: The EC2 instance reports x86_64 as its machine
+architecture.
+
+Implication: Scripts and software dependencies must be compatible
+with the server's CPU architecture. Architecture-specific binaries
+built for a different platform may not run correctly on EC2.
